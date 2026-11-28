@@ -1,0 +1,32 @@
+# 环境变量和密钥
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node.js
+node_modules/
+dist/
+
+# IDE
+.idea/
+.vscode/
+
+# 日志
+logs/
+*.log
+
+# Agent 和向量库运行产物
+chroma_db/
+
+# 操作系统
+.DS_Store
+Thumbs.db
