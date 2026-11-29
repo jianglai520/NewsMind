@@ -47,4 +47,34 @@ python的数据库迁移工具，专门用于配合SQLAlchemy管理数据库结�
 总结：ORM是用对象操作数据库的思想，SQLAlchemy是python中实现这一思想最成熟、功能最全的工具！
 
 
+**本地如何进入 MySQL数据库**
+```angular2html
+PS C:\Users\如玧\Desktop> mysql -h 127.0.0.1 -u newsmind -p newsmind
+Enter password: ******
+Welcome to the MySQL monitor.  Commands end with ; or \g.
+Your MySQL connection id is 64
+Server version: 8.0.45 MySQL Community Server - GPL
+
+Copyright (c) 2000, 2026, Oracle and/or its affiliates.
+
+Oracle is a registered trademark of Oracle Corporation and/or its
+affiliates. Other names may be trademarks of their respective
+owners.
+
+Type 'help;' or '\h' for help. Type '\c' to clear the current input statement.
+
+mysql>
+```
+
+```angular2html
+
+部分	            含义
+mysql	        启动 MySQL 命令行客户端程序
+-h 127.0.0.1	主机地址(host)。指定要连接的 MySQL 服务器在本机(127.0.0.1 即 localhost)
+-u newsmind	    用户名(user)。用 newsmind 这个账号登录
+-p	            提示输入密码(password)。单独写 -p(后面不加密码),系统会提示 Enter password: 再让你输入,输入时不显示字符
+newsmind	    位于最后、不属于任何选项的这个词是数据库名。意思是登录后直接切换到 newsmind 这个数据库作为当前库
+```
+
+
 

@@ -9,6 +9,7 @@ NewsMind是一个基于 FastAPI、Vue 和 Agent技术构建的新闻资讯智能
 - [x] MySQL 异步连接
 - [x] 前后端健康检查
 - [x] Alembic 初始化
+- [x] 建立用户和新闻底座
 - [ ] 用户系统
 - [ ] 新闻系统
 - [ ] AI 流式问答
