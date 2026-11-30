@@ -1,0 +1,19 @@
+后端开发可以理解为两个世界：
+1）面向对象世界，其数据形态为对象、属性、方法
+2）关系型数据库世界，其数据形态为 表、行、列
+
+这两个世界语言不同。数据库不认识python对象，python也不想天天手写SQL字符串。ORM（对象关系映射）就是两者之间的翻译官。
+
+eg:
+Python 类 User          ←→   数据库表 users
+├─ 类属性 username       ←→   列 username
+├─ 类属性 is_active      ←→   列 is_active
+├─ 类的一个实例 user      ←→   表的一行记录 (row)
+└─ 实例属性 user.username ←→   该行某列的值
+
+面试回答：
+「ORM 的『类映射表』本质是：在类定义时，SQLAlchemy 通过声明式元类扫描类的 __tablename__、Mapped 注解和 mapped_column，
+把 User 类注册成 metadata 里的一个 Table 对象，建立『类属性 ↔ 表列』的映射。运行时，
+Session 负责把 User 实例翻译成 INSERT/UPDATE 语句、把查询结果的行实例化成对象，
+并自动做 Python 类型和数据库类型之间的转换（比如 bool 和 tinyint(1)）。
+这样业务代码只操作对象、不碰 SQL，改表结构只需改模型类，配合 Alembic 生成迁移。」

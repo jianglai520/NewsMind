@@ -1,0 +1,12 @@
+懒加载是ORM的一种策略：访问关系属性时才去查数据库，而不是在加载著对象时就一并查出来
+
+eg:
+news: News = session.get(News, 1)
+# 此刻只执行了一条 SQL：SELECT * FROM news WHERE id = 1
+# category 属性此时是"未加载"状态
+
+print(news.category.name)
+# 直到你第一次访问 .category，SQLAlchemy 才发起第二条 SQL：
+# SELECT * FROM news_categories WHERE id = ?
+
+总结：懒加载 = 用到才查。它是SQLAlchemy的默认策略，单条访问很方便，但在循环里会引发 N + 1查询。
