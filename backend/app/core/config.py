@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = False
     database_url: str  # 无默认值，必填（缺了应用启动直接失败）
-    jwt_secret_key: str
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60 * 24
+    jwt_secret_key: str   # 签名密钥（用来对 JWT 做 HMAC 签名
+    jwt_algorithm: str = "HS256"  # 签名算法（对称加密）
+    access_token_expire_minutes: int = 60 * 24 # 过期时间--也就是一天（1440分钟）
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",  # 指定 .env 路径（前面用 BASE_DIR拼，保证稳定）
