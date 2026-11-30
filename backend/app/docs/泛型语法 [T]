@@ -1,0 +1,8 @@
+class ApiResponse[T](ApiSchema) 是python 3.12 引入的泛型语法。
+核心作用是：在类定义处直接声明类型参数 T，让 T成为该类专属的作用域变量，从而替代旧版的繁琐写法。
+
+[T] 就是"这里有个类型我暂时不确定，用的时候你再告诉我"的占位符。
+T 只是这个占位符的名字（叫 X、Data 都行，习惯用 T）。
+
+ApiResponse[T] = "一个 data 字段类型待定的响应类"。
+ApiResponse[UserOut] = "一个 data 字段是 UserOut 的响应类"。

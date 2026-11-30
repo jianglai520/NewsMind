@@ -1,0 +1,54 @@
+Python 测试技术栈可以按层次来理解：
+
+1. 测试框架（运行和组织的核心）
+pytest — 事实标准，语法简洁，支持 fixture、参数化、插件生态丰富
+
+unittest — 标准库自带，xUnit 风格，兼容性好但写法啰嗦
+
+nose2 — nose 的继任者，现在用得较少
+
+2. 断言与 mock
+assert（pytest 原生）/ unittest.TestCase.assertXxx
+
+unittest.mock — 标准库的 mock，patch、MagicMock 等
+
+pytest-mock — 对 mock 的 pytest 封装，提供 mocker fixture
+
+3. 测试类型与对应工具
+类型	常用工具
+单元测试	pytest + mock
+属性测试（property-based）	Hypothesis
+接口/集成测试	pytest + requests / httpx
+Web 应用测试	pytest-django、Flask 的 test client、FastAPI TestClient
+浏览器 E2E	Playwright（推荐）、Selenium
+异步测试	pytest-asyncio、anyio
+4. 覆盖率
+coverage.py — 底层覆盖率工具
+
+pytest-cov — pytest 集成，pytest --cov=...
+
+5. 辅助工具
+factory_boy / Faker — 生成测试数据
+
+freezegun / time-machine — 冻结时间
+
+responses / respx — mock HTTP 请求
+
+tox / nox — 多环境矩阵测试
+
+pre-commit — 提交前自动跑 lint/test
+
+6. 代码质量（常和测试一起用）
+ruff — lint + format（现在很流行）
+
+mypy / pyright — 静态类型检查
+
+flake8 / black / isort — 传统组合
+
+典型组合
+text
+pytest + pytest-cov + pytest-mock + Hypothesis + ruff + mypy
+Web 项目再加 httpx/TestClient，前端交互多就加 Playwright。
+
+一句话总结：pytest 是核心，coverage 看覆盖，mock/Hypothesis 补测试质量，Playwright 做端到端，ruff/mypy 保代码质量。
+
