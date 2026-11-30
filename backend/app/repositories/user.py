@@ -2,11 +2,14 @@
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models.user import User
+
 
 class UserRepository:
     """在外部传入的会话中访问用户数据"""
-    def __init__(self, session: AsyncSession):
+
+    def __init__(self, session: AsyncSession) -> None:
         """
         初始化访问数据对象。
 
@@ -15,7 +18,7 @@ class UserRepository:
         """
         self.session = session
 
-    async def get_by_id(self, user_id: int) ->  User | None:
+    async def get_by_id(self, user_id: int) -> User | None:
         """
         按主键查询用户
 
@@ -25,7 +28,7 @@ class UserRepository:
         Returns:
             用户对象，不存在时返回 None
         """
-        return await self.session.get(User.user_id)
+        return await self.session.get(User, user_id)
 
     async def get_by_username(self, username: str) -> User | None:
         """
@@ -61,12 +64,8 @@ class UserRepository:
         Raises:
             sqlalchemy.exc.IntegrityError: 唯一约束等数据库约束被违反
         """
-        user = User(
-            username = username,
-            password_hash = password_hash,
-            nickname = nickname
-        )
+        user = User(username=username, password_hash=password_hash, nickname=nickname)
         self.session.add(user)
         await self.session.flush()
-        await self.session.refresh()
+        await self.session.refresh(user)
         return user
