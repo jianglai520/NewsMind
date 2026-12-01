@@ -1,6 +1,6 @@
 """用户数据访问层"""
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
@@ -69,3 +69,37 @@ class UserRepository:
         await self.session.flush()
         await self.session.refresh(user)
         return user
+
+    async def update_password_if_version(
+        self,
+        *,
+        user_id: int,
+        expected_version: int,
+        password_hash: str,
+    ) -> bool:
+        """
+        仅在用户仍启用且版本匹配时更新密码，不提交事务。
+
+        Args:
+            user_id: 已认证用户的主键
+            expected_version: 验证旧密码时读取的版本
+            password_hash: 新密码哈希，不接受明文
+
+        Returns:
+            是否恰好更新了一位用户
+        """
+        statement = (
+            update(User)
+            .where(
+                User.id == user_id,
+                User.is_active.is_(True),
+                User.token_version == expected_version,
+            )
+            .values(
+                password_hash=password_hash,
+                token_version=User.token_version + 1,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        result = await self.session.execute(statement)
+        return result.rowcount == 1

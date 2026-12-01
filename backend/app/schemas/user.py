@@ -12,7 +12,7 @@ ConfigDict / Field / StringConstraints: Pydantic v2 的配置、字段约束、�
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.base import ApiSchema
 
@@ -76,3 +76,53 @@ class UserAuthData(ApiSchema):
 
     token: str = Field(repr=False)
     user_info: UserPublic
+
+
+class UserProfileUpdate(ApiSchema):
+    """只允许修改当前用户的昵称和简介"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nickname: Nickname | None = None
+    bio: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_update(self) -> "UserProfileUpdate":
+        """
+        拒绝空更新和显式清空昵称
+
+        Returns:
+            通过更新规则校验的请求。
+
+        Raises:
+            ValueError: 没有更新字段，或将昵称显式设为空。
+        """
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个更新字段")
+        if "nickname" in self.model_fields_set and self.nickname is None:
+            raise ValueError("昵称不能为 null")
+        return self
+
+
+class UserPasswordChange(ApiSchema):
+    """修改当前用户密码、不接受用户 ID或版本号"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    old_password: LoginPassword
+    new_password: RegisterPassword
+
+    @model_validator(mode="after")
+    def validate_password_change(self) -> "UserPasswordChange":
+        """
+        拒绝新旧密码相同
+
+        Returns:
+            已通过校验的请求
+
+        Raises:
+            ValueError: 新旧密码相同。
+        """
+        if self.old_password == self.new_password:
+            raise ValueError("新密码不能与旧密码相同")
+        return self
