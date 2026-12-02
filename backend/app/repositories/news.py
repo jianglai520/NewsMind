@@ -1,9 +1,13 @@
 """新闻与分类数据访问层"""
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime
 
-from app.models.news import NewsCategory
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.models.news import News, NewsCategory
 
 
 class NewsRepository:
@@ -29,6 +33,87 @@ class NewsRepository:
             select(NewsCategory)
             .where(NewsCategory.is_active.is_(True))
             .order_by(NewsCategory.sort_order.asc(), NewsCategory.id.asc())
+        )
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    @staticmethod
+    def _public_news_filters(
+        category_id: int, as_of: datetime
+    ) -> tuple[ColumnElement[bool], ...]:
+        """
+        构造公开列表与计数公用的条件。
+
+        Args:
+            category_id: 分类主键
+            as_of: 本次查询使用的 UTC 无时区时间。
+
+        Returns:
+            SQLAlchemy 过滤表达式元组。
+        """
+        return (
+            News.category_id == category_id,
+            News.status == "published",
+            News.publish_time.is_not(None),
+            News.publish_time <= as_of,
+            NewsCategory.is_active.is_(True),
+        )
+
+    async def count_public_news(self, *, category_id: int, as_of: datetime) -> int:
+        """
+        统计指定分类的可见新闻。
+
+        Args:
+            category_id: 分类主键
+            as_of: 本次查询使用的 UTC 无时区时间。
+
+        Returns:
+            满足公开条件的新闻总数。
+        """
+        statement = (
+            select(func.count(News.id))
+            .select_from(News)
+            .join(NewsCategory, News.category_id == NewsCategory.id)
+            .where(*self._public_news_filters(category_id, as_of))
+        )
+        total = await self.session.scalar(statement)
+        return int(total or 0)
+
+    async def list_public_news(
+        self, *, category_id: int, offset: int, limit: int, as_of: datetime
+    ) -> list[News]:
+        """
+        按稳定顺序查询公开新闻卡片，不读取正文。
+
+        Args:
+            category_id: 分类主键
+            offset: 跳过的记录数
+            limit: 本页最大记录数
+            as_of: 本次查询使用的 UTC 无时区时间
+
+        Returns:
+            仅加载卡片所需字段的新闻对象列表。
+        """
+        statement = (
+            select(News)
+            .join(NewsCategory, News.category_id == NewsCategory.id)
+            .where(*self._public_news_filters(category_id, as_of))
+            .options(
+                load_only(
+                    News.id,
+                    News.title,
+                    News.description,
+                    News.image_url,
+                    News.author,
+                    News.category_id,
+                    News.views,
+                    News.publish_time,
+                    raiseload=True,
+                )
+            )
+            .order_by(News.publish_time.desc(), News.id.desc())
+            .offset(offset)
+            .limit(limit)
         )
         result = await self.session.scalars(statement)
         return list(result.all())
