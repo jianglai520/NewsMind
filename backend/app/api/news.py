@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_news_service
 from app.schemas.base import ApiResponse
-from app.schemas.news import NewsCategoryPublic, NewsListPage
+from app.schemas.news import NewsCategoryPublic, NewsDetail, NewsListPage
 from app.services.news import NewsService
 
 router = APIRouter(prefix="/api/news", tags=["新闻"])
@@ -53,3 +53,22 @@ async def get_news_list(
         category_id=category_id, page=page, page_size=page_size
     )
     return ApiResponse(message="获取新闻列表成功", data=result)
+
+
+@router.get("/detail", response_model=ApiResponse[NewsDetail])
+async def get_news_detail(
+    service: NewsServiceDep,
+    news_id: Annotated[int, Query(alias="id", ge=1, le=2_147_483_647)],
+) -> ApiResponse[NewsDetail]:
+    """
+    公开读取新闻详情，不要求登录。
+
+    Args:
+        service: 当前请求的新闻服务
+        news_id: 新闻主键，URL 参数名为 id
+
+    Returns:
+        统一格式的新闻详情响应
+    """
+    detail = await service.get_news_detail(news_id=news_id)
+    return ApiResponse(message="获取新闻详情成功", data=detail)

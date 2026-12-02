@@ -52,3 +52,11 @@ class NewsListPage(ApiSchema):
     items: list[NewsListItem] = Field(serialization_alias="list")
     total: int
     has_more: bool
+
+
+class NewsDetail(NewsListItem):
+    """公开新闻详情，复用卡片字段与 UTC 时间转换。"""
+
+    content: str
+    source_name: str | None = None
+    source_url: str | None = None

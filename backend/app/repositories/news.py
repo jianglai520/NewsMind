@@ -42,21 +42,18 @@ class NewsRepository:
         category_id: int, as_of: datetime
     ) -> tuple[ColumnElement[bool], ...]:
         """
-        构造公开列表与计数公用的条件。
+        为列表和计数增加指定分类条件。
 
         Args:
             category_id: 分类主键
             as_of: 本次查询使用的 UTC 无时区时间。
 
         Returns:
-            SQLAlchemy 过滤表达式元组。
+            分类条件与共享公开条件
         """
         return (
             News.category_id == category_id,
-            News.status == "published",
-            News.publish_time.is_not(None),
-            News.publish_time <= as_of,
-            NewsCategory.is_active.is_(True),
+            *NewsRepository._public_visibility_filters(as_of),
         )
 
     async def count_public_news(self, *, category_id: int, as_of: datetime) -> int:
@@ -117,3 +114,43 @@ class NewsRepository:
         )
         result = await self.session.scalars(statement)
         return list(result.all())
+
+    @staticmethod
+    def _public_visibility_filters(
+        as_of: datetime,
+    ) -> tuple[ColumnElement[bool], ...]:
+        """
+        构造列表与详情公用的公开可见性规则。
+
+        Args:
+            as_of: 当前查询使用的是 UTC 的过滤条件
+
+        Returns:
+            不含具体分类或新闻 ID 的过滤条件
+        """
+        return (
+            News.status == "published",
+            News.publish_time.is_not(None),
+            News.publish_time <= as_of,
+            NewsCategory.is_active.is_(True),
+        )
+
+    async def get_public_news_by_id(
+        self, *, news_id: int, as_of: datetime
+    ) -> News | None:
+        """
+        按 ID 查询公开新闻，包含正文
+
+        Args:
+            news_id: 新闻主键。
+            as_of: 当前查询使用的 UTC 无时区时间。
+
+        Returns:
+            可见新闻对象，不存在或不可见时为 None。
+        """
+        statement = (
+            select(News)
+            .join(NewsCategory, News.category_id == NewsCategory.id)
+            .where(News.id == news_id, *self._public_visibility_filters(as_of))
+        )
+        return await self.session.scalar(statement)

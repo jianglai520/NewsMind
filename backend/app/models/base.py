@@ -1,6 +1,7 @@
 """SQLAlchemy 模型基类与通用字段。"""
 
 from datetime import datetime  # 导入日期时间类型，用户类型注解，不参与实际数据库映射
+
 """
 DateTime：SQLAlchemy的列类型，映射到数据库的 datetime / timestamp
 MetaData: 元数据类型，保存所有的表结构、约束、索引的定义

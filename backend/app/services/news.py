@@ -4,8 +4,9 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import NewsNotFoundError
 from app.repositories.news import NewsRepository
-from app.schemas.news import NewsCategoryPublic, NewsListItem, NewsListPage
+from app.schemas.news import NewsCategoryPublic, NewsDetail, NewsListItem, NewsListPage
 
 
 class NewsService:
@@ -57,3 +58,22 @@ class NewsService:
             total=total,
             has_more=offset + len(news) < total,
         )
+
+    async def get_news_detail(self, *, news_id: int) -> NewsDetail:
+        """
+        查询可见新闻并构造公开详情
+
+        Args:
+            news_id: 已通过接口校验的新闻主键
+
+        Returns:
+            包含正文与来源信息的公开详情。
+
+        Raises:
+            NewsNotFoundError: 新闻不存在或不可访问。
+        """
+        as_of = datetime.now(UTC).replace(tzinfo=None)
+        news = await self.repository.get_public_news_by_id(news_id=news_id, as_of=as_of)
+        if news is None:
+            raise NewsNotFoundError()
+        return NewsDetail.model_validate(news)

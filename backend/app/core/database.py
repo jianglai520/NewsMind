@@ -1,13 +1,14 @@
 """异步数据库连接模块"""
 from collections.abc import AsyncGenerator
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from app.core.config import settings
 
+from app.core.config import settings
 
 # 创建 engine 和 session 工厂
 async_engine = create_async_engine(

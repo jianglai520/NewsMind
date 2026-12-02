@@ -1,6 +1,7 @@
 """新闻分类与新闻 ORM 模型"""
 
 from __future__ import annotations
+
 """
 from __future__ import annotations
 它让所有类型注解延迟求值（python的一个编译器指令，不是显式使用的）
@@ -16,9 +17,11 @@ Text: 长文本
 text: 把SQL原生表达式包成可执行对象,eg: text("1")
 """
 from datetime import datetime
+
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 # Mapped -- 类型注解容器； mapped_column 真正创建数据库列； relationship 定义表之间的对象关系
 from app.models.base import Base, TimestampMixin
 

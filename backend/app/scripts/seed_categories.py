@@ -5,7 +5,7 @@ import asyncio  # 驱动异步入口
 
 from sqlalchemy import select  # SQLAlchemy 地函数式查询构造器
 
-from app.core.database import async_engine, async_session_factory # 异步引擎和会话工厂
+from app.core.database import async_engine, async_session_factory  # 异步引擎和会话工厂
 from app.models.news import NewsCategory
 
 DEFAULT_CATEGORIES: tuple[tuple[str, str, int], ...] = (  # ,...表示可变长度

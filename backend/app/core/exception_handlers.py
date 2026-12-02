@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app.core.exceptions import (
     AuthenticationRequiredError,
     InvalidCredentialsError,
+    NewsNotFoundError,
     PasswordChangeError,
     UserAlreadyExistsError,
 )
@@ -70,4 +71,18 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=400,
             content={"code": 400, "message": "旧密码错误", "data": None},
+        )
+
+    @app.exception_handler(NewsNotFoundError)
+    async def news_not_found_handler(
+        request: Request, exc: NewsNotFoundError
+    ) -> JSONResponse:
+        """对不存在和不可见新闻返回统一响应。"""
+        return JSONResponse(
+            status_code=404,
+            content={
+                "code": 404,
+                "message": "新闻不存在或不可访问",
+                "data": None,
+            },
         )

@@ -15,3 +15,7 @@ class AuthenticationRequiredError(Exception):
 
 class PasswordChangeError(Exception):
     """修改密码时，旧密码验证失败。"""
+
+
+class NewsNotFoundError(Exception):
+    """读者请求的新闻不存在或不可公开访问。"""
