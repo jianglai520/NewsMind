@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager  # 把一个异步生成器函数转�
 from fastapi import FastAPI  # 导入FastAPI框架的核心类 FastAPI，后续用它实例化对象 app
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.news import router as news_router
 from app.api.user import router as user_router
 
 # 导入项目内部模块
@@ -49,6 +50,7 @@ app = FastAPI(
 
 register_exception_handlers(app)
 app.include_router(user_router)
+app.include_router(news_router)
 
 
 @app.get("/api/health", tags=["system"])  # 路由装饰器

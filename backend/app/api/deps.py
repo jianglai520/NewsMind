@@ -12,6 +12,7 @@ from app.core.exceptions import AuthenticationRequiredError
 from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
+from app.services.news import NewsService
 from app.services.user import UserService
 
 bearer_schema = HTTPBearer(auto_error=False)
@@ -72,3 +73,16 @@ async def get_current_user(
     if user is None or not user.is_active or user.token_version != version:
         raise AuthenticationRequiredError()
     return user
+
+
+def get_news_service(session: Annotated[AsyncSession, Depends(get_db)]) -> NewsService:
+    """
+    为当前请求创建新闻服务。
+
+    Args:
+        session: get_db 管理的当前请求会话。
+
+    Returns:
+        使用当前会话的新闻服务。
+    """
+    return NewsService(session)
