@@ -53,7 +53,7 @@ class NewsRepository:
         """
         return (
             News.category_id == category_id,
-            *NewsRepository._public_visibility_filters(as_of),
+            *NewsRepository.public_visibility_filters(as_of),
         )
 
     async def count_public_news(self, *, category_id: int, as_of: datetime) -> int:
@@ -116,7 +116,7 @@ class NewsRepository:
         return list(result.all())
 
     @staticmethod
-    def _public_visibility_filters(
+    def public_visibility_filters(
         as_of: datetime,
     ) -> tuple[ColumnElement[bool], ...]:
         """
@@ -151,6 +151,6 @@ class NewsRepository:
         statement = (
             select(News)
             .join(NewsCategory, News.category_id == NewsCategory.id)
-            .where(News.id == news_id, *self._public_visibility_filters(as_of))
+            .where(News.id == news_id, *self.public_visibility_filters(as_of))
         )
         return await self.session.scalar(statement)

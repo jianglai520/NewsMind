@@ -13,6 +13,7 @@ from app.core.security import decode_access_token
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services.news import NewsService
+from app.services.news_favorite import NewsFavoriteService
 from app.services.user import UserService
 
 bearer_schema = HTTPBearer(auto_error=False)
@@ -86,3 +87,17 @@ def get_news_service(session: Annotated[AsyncSession, Depends(get_db)]) -> NewsS
         使用当前会话的新闻服务。
     """
     return NewsService(session)
+
+def get_news_favorite_service(
+        session: Annotated[AsyncSession, Depends(get_db)],
+) -> NewsFavoriteService:
+    """
+    为当前请求构造收藏服务。
+
+    Args:
+        session: get_db 提供的当前请求会话。
+
+    Returns:
+        共享当前请求会话的收藏服务。
+    """
+    return NewsFavoriteService(session)

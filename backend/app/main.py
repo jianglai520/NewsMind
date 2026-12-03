@@ -7,6 +7,7 @@ from fastapi import FastAPI  # 导入FastAPI框架的核心类 FastAPI，后续�
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.news import router as news_router
+from app.api.news_favorite import router as news_favorite_router
 from app.api.user import router as user_router
 
 # 导入项目内部模块
@@ -51,6 +52,7 @@ app = FastAPI(
 register_exception_handlers(app)
 app.include_router(user_router)
 app.include_router(news_router)
+app.include_router(news_favorite_router)
 
 
 @app.get("/api/health", tags=["system"])  # 路由装饰器

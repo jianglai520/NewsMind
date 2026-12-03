@@ -1,9 +1,15 @@
 """新闻收藏数据访问层，不管理事务提交。"""
 
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime
 
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.models.news import News, NewsCategory
 from app.models.news_favorite import NewsFavorite
+from app.repositories.news import NewsRepository
 
 
 class NewsFavoriteRepository:
@@ -71,3 +77,82 @@ class NewsFavoriteRepository:
         )
         result = await self.session.execute(statement)
         return result.rowcount > 0
+
+    @staticmethod
+    def _public_favorite_filters(
+            user_id: int, as_of: datetime
+    ) -> tuple[ColumnElement[bool], ...]:
+        """
+        组合当前用户条件与共享新闻公开规则。
+
+        Args:
+            user_id: 已认证用户的主键。
+            as_of: 本次查询的 UTC 无时区时间。
+
+        Returns:
+            计数与列表共同使用的过滤条件。
+        """
+        return (
+            NewsFavorite.user_id == user_id,
+            *NewsRepository.public_visibility_filters(as_of),
+        )
+
+    async def count_public_favorites(self, *, user_id: int, as_of: datetime) -> int:
+        """
+        统计当前用户收藏中仍然公开的新闻数量。
+
+        Args:
+            user_id: 已认证用户的主键。
+            as_of: 本次查询的 UTC 无时区时间。
+
+        Returns:
+            当前用户可见的收藏总数。
+        """
+        statement = (
+            select(func.count(NewsFavorite.id))
+            .select_from(NewsFavorite)
+            .join(News, NewsFavorite.news_id == News.id)
+            .join(NewsCategory, News.category_id == NewsCategory.id)
+            .where(*self._public_favorite_filters(user_id, as_of))
+        )
+        total = await self.session.scalar(statement)
+        return int(total or 0)
+
+    async def list_public_favorites(self, *, user_id: int, offset: int, limit: int, as_of: datetime) -> list[News]:
+        """
+        按收藏时间和收藏主键降序分页查询公开新闻卡片。
+
+        Args:
+            user_id: 已认证用户的主键。
+            offset: 跳过的记录数，由上层计算
+            limit: 本页最大记录数，由上层校验
+            as_of: 与计数一致的 UTC 无时区时间。
+
+        Returns:
+            只加载卡片字段的新闻对象列表，不包含收藏关系对象。
+        """
+        statement = (
+            select(News)
+            .select_from(NewsFavorite)
+            .join(News, NewsFavorite.news_id == News.id)
+            .join(NewsCategory, News.category_id == NewsCategory.id)
+            .where(*self._public_favorite_filters(user_id, as_of))
+            .options(
+                load_only(
+                    News.id,
+                    News.title,
+                    News.description,
+                    News.image_url,
+                    News.author,
+                    News.category_id,
+                    News.views,
+                    News.publish_time,
+                    raiseload = True,
+                )
+            )
+            .order_by(NewsFavorite.created_at.desc(), NewsFavorite.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self.session.scalars(statement)
+        return list(result.all())
