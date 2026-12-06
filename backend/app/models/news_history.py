@@ -27,7 +27,7 @@ class NewsHistory(Base):
         ForeignKey("users.id", ondelete = "CASCADE"), nullable = False, comment = "浏览用户 ID"
     )
     news_id: Mapped[int] = mapped_column(
-        ForeignKey("news.id", ondelete = "CASCADE"), nullable = False, comment = "被浏览用户ID"
+        ForeignKey("news.id", ondelete = "CASCADE"), nullable = False, comment = "被浏览新闻ID"
     )
     last_viewed_at: Mapped[datetime] = mapped_column(
         DateTime,
