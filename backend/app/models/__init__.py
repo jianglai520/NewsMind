@@ -7,6 +7,9 @@ from app.models.base import Base, TimestampMixin  # 导入声明式基类、混�
 # 导入具体业务模型
 from app.models.news import News, NewsCategory
 from app.models.news_favorite import NewsFavorite
+from app.models.news_history import NewsHistory
 from app.models.user import User
 
-__all__ = ["Base", "News", "NewsCategory", "NewsFavorite", "TimestampMixin", "User"]
+__all__ = [
+    "Base", "News", "NewsCategory", "NewsFavorite",
+     "NewsHistory", "TimestampMixin",  "User"]
