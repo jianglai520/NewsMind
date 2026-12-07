@@ -14,6 +14,7 @@ from app.models.user import User
 from app.repositories.user import UserRepository
 from app.services.news import NewsService
 from app.services.news_favorite import NewsFavoriteService
+from app.services.news_history import NewsHistoryService
 from app.services.user import UserService
 
 bearer_schema = HTTPBearer(auto_error=False)
@@ -101,3 +102,17 @@ def get_news_favorite_service(
         共享当前请求会话的收藏服务。
     """
     return NewsFavoriteService(session)
+
+def get_news_history_service(
+        session: Annotated[AsyncSession, Depends(get_db)],
+) -> NewsHistoryService:
+    """
+    为当前请求创建浏览历史服务。
+
+    Args:
+        session: get_db 管理的当前请求会话。
+
+    Returns:
+        共享当前请求会话的浏览历史记录。
+    """
+    return NewsHistoryService(session)
