@@ -9,6 +9,9 @@
     />
     
     <div class="category-container">
+      <p v-if="newsStore.categoriesError" role="alert">{{ newsStore.categoriesError }} <van-button size="small" @click="newsStore.getCategories()">重试</van-button></p>
+      <van-loading v-if="newsStore.categoriesLoading">加载中…</van-loading>
+      <van-empty v-else-if="!newsStore.categoriesError && !newsStore.categories.length" description="暂无启用分类" />
       <van-grid :column-num="3" :border="false">
         <van-grid-item 
           v-for="category in displayCategories" 
@@ -29,16 +32,16 @@ import { useNewsStore } from '../store/modules/news'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import TabBar from '../components/TabBar.vue'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 
 const newsStore = useNewsStore()
 const router = useRouter()
 const { t } = useI18n()
 
-// 计算属性：显示的分类（只显示非"更多"分类）
-const displayCategories = computed(() => {
-  return newsStore.categories.filter(category => category.name !== '更多');
-})
+// 分类完全来自后端，不再硬编码排除或增加分类。
+const displayCategories = computed(() => newsStore.categories)
+
+onMounted(() => newsStore.getCategories())
 
 // 返回上一页
 const onClickLeft = () => {
@@ -47,8 +50,7 @@ const onClickLeft = () => {
 
 // 跳转到对应分类的新闻列表
 const goToCategoryNews = (categoryId) => {
-  // 先切换分类
-  newsStore.changeCategory(categoryId)
+  // 首页依据路由参数选择分类，避免双重请求。
   
   // 使用路由参数传递分类ID
   router.push({

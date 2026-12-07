@@ -38,7 +38,7 @@
       <van-cell-group inset>
         <van-cell :title="$t('my.myFavorite')" is-link @click="goToFavorite" />
         <van-cell :title="$t('my.browsingHistory')" is-link @click="goToHistory" />
-        <van-cell :title="$t('my.notifications')" is-link />
+
         <van-cell :title="$t('my.settings')" is-link @click="goToSettings" />
         <van-cell v-if="isLogin" :title="$t('my.logout')" @click="handleLogout" />
       </van-cell-group>
@@ -51,8 +51,8 @@
 import { onMounted } from 'vue';
 import { useUserStore } from '../store/user';
 import { useRouter } from 'vue-router';
-import { computed, ref } from 'vue';
-import { showDialog, showToast } from 'vant';
+import { computed } from 'vue';
+import { showConfirmDialog, showToast } from 'vant';
 import TabBar from '../components/TabBar.vue';
 import { useI18n } from 'vue-i18n';
 
@@ -61,7 +61,7 @@ const router = useRouter();
 const { t } = useI18n();
 
 // 从store获取用户信息和登录状态
-const userInfo = computed(() => userStore.userInfo);
+const userInfo = computed(() => userStore.userInfo ?? {});
 const isLogin = computed(() => userStore.getLoginStatus);
 const userBio = computed(() => userStore.getUserBio || t('profile.bio'));
 
@@ -107,26 +107,23 @@ const goToSettings = () => {
   router.push('/settings');
 };
 
-// 退出登录
-const handleLogout = () => {
-  showDialog({
-    title: t('common.confirm'),
-    message: t('my.logout') + '?',
-    showCancelButton: true,
-  }).then((action) => {
-    if (action === 'confirm') {
-      userStore.logout();
-      router.push('/login');
-    }
-  });
+// 确认框 resolve 即确认，取消不改变身份。
+const handleLogout = async () => {
+  try { await showConfirmDialog({ title: '退出登录', message: '确定退出当前账号吗？' }) }
+  catch { return }
+  userStore.logout();
+  router.replace('/login');
 };
 
 // 获取用户信息
 onMounted(async () => {
   try {
-    await userStore.getUserInfoDetail();
+    if (userStore.getLoginStatus) {
+      const result = await userStore.getUserInfoDetail();
+      if (!result.success && !result.stale) showToast(result.message);
+    }
   } catch (error) {
-    console.error('获取用户信息失败:', error);
+    showToast('用户信息加载失败，请稍后重试');
   }
 });
 </script>

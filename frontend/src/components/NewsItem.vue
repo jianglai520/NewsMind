@@ -5,18 +5,18 @@
       <p class="news-desc">{{ news.description }}</p>
       <div class="news-info">
         <span>{{ news.author }}</span>
-        <span>{{ news.publishTime }}</span>
+        <span>{{ formatDate(news.publishTime) }}</span>
         <span>{{ news.views }} 阅读</span>
       </div>
     </div>
-    <div class="news-image">
+    <div class="news-image" v-if="news.image">
       <img :src="news.image" :alt="news.title">
     </div>
   </div>
 </template>
 
 <script setup>
-import { defineProps } from 'vue'
+import { formatDate } from '../utils/date.js'
 import { useRouter } from 'vue-router'
 
 const props = defineProps({

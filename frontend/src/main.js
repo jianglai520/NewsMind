@@ -2,9 +2,13 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import pinia from './store'
+import { useUserStore } from './store/user.js'
 
 // 导入Vant组件库
 import { 
+  Radio,
+  RadioGroup,
+  Loading,
   Button, 
   NavBar, 
   Tabbar, 
@@ -42,6 +46,9 @@ const i18n = setupI18n()
 app.use(i18n)
 
 // 注册Vant组件
+app.use(Radio)
+app.use(RadioGroup)
+app.use(Loading)
 app.use(Button)
 app.use(NavBar)
 app.use(Tabbar)
@@ -63,8 +70,13 @@ app.use(Icon)
 app.use(Popup)
 
 // 使用路由和状态管理
-app.use(router)
 app.use(pinia)
+// 私人列表不落盘；清理旧版共享缓存，不清除已持久化的有效身份。
+const user = useUserStore(pinia)
+user.resetPrivateState()
+app.use(router)
+// 后台校验恢复的身份；只有 401 才注销，断网与 5xx 允许稍后重试。
+if (user.getLoginStatus) user.getUserInfoDetail()
 
 app.mount('#app')
 

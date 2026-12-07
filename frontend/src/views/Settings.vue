@@ -13,9 +13,7 @@
       </van-cell-group>
       
       <van-cell-group inset :title="$t('settings.account')">
-        <van-cell :title="$t('settings.privacySettings')" is-link />
-        <van-cell :title="$t('settings.notificationSettings')" is-link />
-        <van-cell :title="$t('settings.aboutUs')" is-link />
+        <van-cell title="关于 NewsMind" value="新闻资讯项目 · Agent 功能建设中" />
       </van-cell-group>
     </div>
     

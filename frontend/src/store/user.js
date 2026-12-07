@@ -1,248 +1,83 @@
-import { defineStore } from 'pinia';
-import axios from 'axios';
-import { apiConfig } from '../config/api';
-
+/** 身份切换清除私人状态，纪元阻止退出后旧请求回写。 */
+import { defineStore } from 'pinia'
+import { request, errorMessage } from '../services/api.js'
+import { useFavoriteStore } from './modules/favorite.js'
+import { useHistoryStore } from './modules/history.js'
 export const useUserStore = defineStore('user', {
-  state: () => ({
-    userInfo: null,
-    token: '',
-    isLogin: false,
-    userBio: '这是我的个人简介'
-  }),
-  
+  state: () => ({ userInfo: null, token: '', isLogin: false, sessionVersion: 0, authAttempt: 0 }),
   getters: {
-    getUserInfo: (state) => state.userInfo,
-    getToken: (state) => state.token,
-    getLoginStatus: (state) => state.isLogin,
-    getUserBio: (state) => state.userInfo?.bio || state.userBio
+    getUserInfo: (s) => s.userInfo, getToken: (s) => s.token,
+    getLoginStatus: (s) => Boolean(s.token && s.isLogin), getUserBio: (s) => s.userInfo?.bio || ''
   },
-  
   actions: {
-    async login(userData) {
-      try {
-        // 发送登录请求
-        const response = await axios.post(`${apiConfig.baseURL}/api/user/login`, {
-          username: userData.username,
-          password: userData.password
-        });
-        
-        // 检查响应状态
-        if (response.data && response.data.code === 200) {
-          // 登录成功
-          const userInfo = response.data.data.userInfo;
-          const token = response.data.data.token;
-          
-          this.userInfo = userInfo;
-          this.token = token;
-          this.isLogin = true;
-          
-          return {
-            success: true,
-            message: '登录成功'
-          };
-        } else {
-          // 登录失败
-          return {
-            success: false,
-            message: response.data.message || '登录失败'
-          };
-        }
-      } catch (error) {
-        console.error('登录请求失败:', error);
-        return {
-          success: false,
-          message: error.response?.data?.message || '登录请求失败，请稍后再试'
-        };
+    captureSession() { return { token: this.token, version: this.sessionVersion } },
+    isCurrentSession(s) { return s.token === this.token && s.version === this.sessionVersion },
+    resetPrivateState() {
+      useFavoriteStore().$reset()
+      useHistoryStore().$reset()
+      for (const key of ['news_favorites', 'news_history', 'user', 'user-store']) {
+        try { localStorage.removeItem(key) } catch { /* 存储不可用时仍清除内存身份。 */ }
       }
     },
-    
-    async register(userData) {
-      try {
-        // 发送注册请求
-        const response = await axios.post(`${apiConfig.baseURL}/api/user/register`, {
-          username: userData.username,
-          password: userData.password
-        });
-        
-        // 检查响应状态
-        if (response.data && response.data.code === 200) {
-          // 注册成功，自动登录
-          const userInfo = response.data.data.userInfo;
-          const token = response.data.data.token;
-          
-          this.userInfo = userInfo;
-          this.token = token;
-          this.isLogin = true;
-          
-          return {
-            success: true,
-            message: '注册成功'
-          };
-        } else {
-          // 注册失败
-          return {
-            success: false,
-            message: response.data.message || '注册失败'
-          };
-        }
-      } catch (error) {
-        console.error('注册请求失败:', error);
-        return {
-          success: false,
-          message: error.response?.data?.message || '注册请求失败，请稍后再试'
-        };
-      }
-    },
-    
     logout() {
-      this.userInfo = null;
-      this.token = '';
-      this.isLogin = false;
+      this.sessionVersion++
+      this.authAttempt++
+      this.token = ''; this.userInfo = null; this.isLogin = false
+      this.resetPrivateState()
     },
-    
-    // 获取用户信息
+    async authenticate(kind, data) {
+      const attempt = ++this.authAttempt
+      const session = this.captureSession()
+      try {
+        const body = await request({ method: 'post', url: `/api/user/${kind}`, data: { username: data.username, password: data.password } })
+        if (attempt !== this.authAttempt || !this.isCurrentSession(session)) return { success: false, stale: true, message: '登录状态已变化，请重试' }
+        if (typeof body.data?.token !== 'string' || !body.data.token || !Number.isInteger(body.data?.userInfo?.id)) throw new Error('身份响应格式不正确')
+        this.resetPrivateState()
+        this.sessionVersion++
+        this.token = body.data.token; this.userInfo = body.data.userInfo; this.isLogin = true
+        return { success: true, message: kind === 'login' ? '登录成功' : '注册成功' }
+      } catch (error) { return { success: false, message: errorMessage(error, kind === 'login' ? '登录失败' : '注册失败') } }
+    },
+    login(data) { return this.authenticate('login', data) },
+    register(data) { return this.authenticate('register', data) },
+    /** 只供受保护的应用接口使用，不影响登录失败的 401。 */
+    async authenticatedRequest(config) {
+      const session = this.captureSession()
+      if (!session.token) { this.logout(); return { success: false, needReLogin: true, message: '请登录或重新登录' } }
+      try {
+        const body = await request({ ...config, headers: { Authorization: `Bearer ${session.token}` } })
+        if (!this.isCurrentSession(session)) return { success: false, stale: true, message: '登录状态已变化，请重试' }
+        return { success: true, data: body.data, message: body.message }
+      } catch (error) {
+        if (!this.isCurrentSession(session)) return { success: false, stale: true, message: '登录状态已变化，请重试' }
+        if (error.response?.status === 401) { this.logout(); return { success: false, needReLogin: true, message: '请登录或重新登录' } }
+        return { success: false, status: error.response?.status, message: errorMessage(error) }
+      }
+    },
     async getUserInfoDetail() {
-      try {
-        // 检查是否有token
-        if (!this.token) {
-          return {
-            success: false,
-            message: '未登录'
-          };
-        }
-        
-        // 发送获取用户信息请求
-        const response = await axios.get(`${apiConfig.baseURL}/api/user/info`, {
-          headers: {
-            // Authorization: `Bearer ${this.token}`
-            Authorization: this.token
-          }
-        });
-        
-        // 检查响应状态
-        if (response.data && response.data.code === 200) {
-          // 更新用户信息
-          this.userInfo = response.data.data;
-          
-          return {
-            success: true,
-            message: '获取用户信息成功',
-            data: response.data.data
-          };
-        } else {
-          return {
-            success: false,
-            message: response.data.message || '获取用户信息失败'
-          };
-        }
-      } catch (error) {
-        console.error('获取用户信息请求失败:', error);
-        return {
-          success: false,
-          message: error.response?.data?.message || '获取用户信息请求失败，请稍后再试'
-        };
+      const session = this.captureSession()
+      const result = await this.authenticatedRequest({ method: 'get', url: '/api/user/info' })
+      if (result.success && this.isCurrentSession(session)) {
+        if (!Number.isInteger(result.data?.id)) return { success: false, message: '用户资料格式不正确，请重试' }
+        this.userInfo = result.data; this.isLogin = true
       }
+      return result
     },
-    
-    // 更新个人简介
     async updateUserBio(bio) {
-      try {
-        // 检查是否有token
-        if (!this.token) {
-          return {
-            success: false,
-            message: '未登录'
-          };
-        }
-        
-        // 发送更新个人简介请求
-        const response = await axios.put(`${apiConfig.baseURL}/api/user/update`, 
-          { bio },
-          {
-            headers: {
-              Authorization: this.token
-            }
-          }
-        );
-        
-        // 检查响应状态
-        if (response.data && response.data.code === 200) {
-          // 更新本地用户简介
-          this.userInfo.bio = bio;
-          
-          return {
-            success: true,
-            message: '更新个人简介成功'
-          };
-        } else {
-          return {
-            success: false,
-            message: response.data.message || '更新个人简介失败'
-          };
-        }
-      } catch (error) {
-        console.error('更新个人简介请求失败:', error);
-        return {
-          success: false,
-          message: error.response?.data?.message || '更新个人简介请求失败，请稍后再试'
-        };
+      const session = this.captureSession()
+      const result = await this.authenticatedRequest({ method: 'put', url: '/api/user/update', data: { bio } })
+      if (result.success && this.isCurrentSession(session)) {
+        if (!Number.isInteger(result.data?.id)) return { success: false, message: '用户资料格式不正确，请刷新确认' }
+        this.userInfo = result.data
       }
+      return result
     },
-    
-    // 修改密码
     async updatePassword(oldPassword, newPassword) {
-      try {
-        // 检查是否有token
-        if (!this.token) {
-          return {
-            success: false,
-            message: '未登录'
-          };
-        }
-        
-        // 发送修改密码请求
-        const response = await axios.put(`${apiConfig.baseURL}/api/user/password`, 
-          { 
-            oldPassword,
-            newPassword 
-          },
-          {
-            headers: {
-              Authorization: this.token
-            }
-          }
-        );
-        
-        // 检查响应状态
-        if (response.data && response.data.code === 200) {
-          return {
-            success: true,
-            message: '密码修改成功'
-          };
-        } else {
-          return {
-            success: false,
-            message: response.data.message || '密码修改失败'
-          };
-        }
-      } catch (error) {
-        console.error('修改密码请求失败:', error);
-        return {
-          success: false,
-          message: error.response?.data?.message || '修改密码请求失败，请稍后再试'
-        };
-      }
+      const session = this.captureSession()
+      const result = await this.authenticatedRequest({ method: 'put', url: '/api/user/password', data: { oldPassword, newPassword } })
+      if (result.success && this.isCurrentSession(session)) { this.logout(); return { success: true, needReLogin: true, message: '密码修改成功，请重新登录' } }
+      return result
     }
   },
-  
-  // 添加持久化配置
-  persist: {
-    enabled: true,
-    strategies: [
-      {
-        key: 'user-store',
-        storage: localStorage
-      }
-    ]
-  }
-});
+  persist: { key: 'newsmind-user-v1', storage: typeof localStorage === 'undefined' ? undefined : localStorage, pick: ['token', 'userInfo', 'isLogin'] }
+})

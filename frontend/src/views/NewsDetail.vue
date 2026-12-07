@@ -1,173 +1,82 @@
 <template>
   <div class="news-detail">
-    <van-nav-bar
-      title="新闻详情"
-      left-text="返回"
-      left-arrow
-      @click-left="onClickLeft"
-      fixed
-    />
-    
-    <div class="detail-content" v-if="newsStore.newsDetail.id">
+    <van-nav-bar title="新闻详情" left-text="返回" left-arrow @click-left="router.back()" fixed />
+    <van-loading v-if="news.detailLoading" style="padding: 28px">加载中…</van-loading>
+    <van-empty v-else-if="news.detailError" :description="news.detailError">
+      <van-button v-if="news.detailStatus !== 404 && news.detailStatus !== 422" @click="load">重新加载</van-button>
+    </van-empty>
+    <article class="detail-content" v-else-if="detail.id === newsId">
       <div class="title-container">
-        <h1 class="title">{{ newsStore.newsDetail.title }}</h1>
-        <van-button 
-          class="favorite-btn" 
-          :icon="isFavorite ? 'star' : 'star-o'" 
-          :class="{ 'is-favorite': isFavorite }"
-          @click="toggleFavorite"
-        />
+        <h1 class="title">{{ detail.title }}</h1>
+        <van-button class="favorite-btn" :icon="favorite.isFavorite(newsId) ? 'star' : 'star-o'"
+          :class="{ 'is-favorite': favorite.isFavorite(newsId) }" :loading="Boolean(favorite.pending[newsId])"
+          :disabled="checking" @click="toggleFavorite" aria-label="切换收藏" />
       </div>
-      
-      <div class="info">
-        <span>{{ newsStore.newsDetail.author }}</span>
-        <span>{{ newsStore.newsDetail.publishTime }}</span>
-        <span>{{ newsStore.newsDetail.views }} 阅读</span>
-      </div>
-      
-      <div class="cover" v-if="newsStore.newsDetail.image">
-        <img :src="newsStore.newsDetail.image" :alt="newsStore.newsDetail.title">
-      </div>
-      
-      <div class="content">
-        <p v-for="(paragraph, index) in contentParagraphs" :key="index">
-          {{ paragraph }}
-        </p>
-      </div>
-      
-      <div class="related-news" v-if="newsStore.newsDetail.relatedNews?.length">
-        <h3>相关推荐</h3>
-        <div class="related-list">
-          <div 
-            class="related-item" 
-            v-for="item in newsStore.newsDetail.relatedNews" 
-            :key="item.id"
-            @click="goToRelatedNews(item.id)"
-          >
-            <div class="related-image">
-              <img :src="item.image" :alt="item.title">
-            </div>
-            <div class="related-title">{{ item.title }}</div>
-          </div>
-        </div>
-      </div>
-    </div>
-    
-    <van-empty v-else description="加载中..." />
+      <p v-if="favoriteError" role="alert">{{ favoriteError }} <van-button size="mini" @click="checkFavorite">重新查询</van-button></p>
+      <p v-if="historyError" role="status">{{ historyError }}（不影响阅读）</p>
+      <div class="info"><span>{{ detail.author || '佚名' }}</span><span>{{ formatDate(detail.publishTime) }}</span><span>{{ detail.views }} 阅读</span></div>
+      <div class="cover" v-if="detail.image"><img :src="detail.image" :alt="detail.title"></div>
+      <div class="content"><p v-for="(paragraph, index) in paragraphs" :key="index">{{ paragraph }}</p></div>
+      <p v-if="detail.sourceName">来源：{{ detail.sourceName }}</p>
+    </article>
   </div>
 </template>
-
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useNewsStore } from '../store/modules/news'
-import { useHistoryStore } from '../store/modules/history'
-import { useFavoriteStore } from '../store/modules/favorite'
-import { useUserStore } from '../store/user'
 import { showToast } from 'vant'
-
-const route = useRoute()
-const router = useRouter()
-const newsStore = useNewsStore()
-const historyStore = useHistoryStore()
-const favoriteStore = useFavoriteStore()
-const userStore = useUserStore()
-
-// 获取路由参数中的新闻ID
-const newsId = computed(() => Number(route.params.id))
-
-// 将内容拆分为段落
-const contentParagraphs = computed(() => {
-  if (!newsStore.newsDetail.content) return []
-  return newsStore.newsDetail.content.split('\n\n').filter(p => p.trim())
-})
-
-// 返回上一页
-const onClickLeft = () => {
-  router.back()
-}
-
-// 跳转到相关新闻
-const goToRelatedNews = (id) => {
-  router.push(`/news/detail/${id}`)
-}
-
-// 判断当前新闻是否已收藏
-const isFavorite = computed(() => {
-  return favoriteStore.isFavorite(newsId.value)
-})
-
-// 切换收藏状态
-const toggleFavorite = async () => {
-  // 判断用户是否已登录
-  if (!userStore.getLoginStatus) {
-    // 未登录则跳转到登录页
-    showToast({
-      message: '请先登录后再收藏',
-      position: 'bottom',
-    })
-    router.push('/login')
-    return
-  }
-  
-  // 已登录则调用API切换收藏状态
-  const status = await favoriteStore.toggleFavorite(newsStore.newsDetail)
-  
-  if (status === true) {
-    showToast({
-      message: '已添加到收藏',
-      position: 'bottom',
-    })
-  } else if (status === false) {
-    showToast({
-      message: '已取消收藏',
-      position: 'bottom',
-    })
-  } else {
-    // status为null表示操作失败
-    showToast({
-      message: '操作失败，请稍后重试',
-      position: 'bottom',
-    })
+import { useNewsStore } from '../store/modules/news.js'
+import { useUserStore } from '../store/user.js'
+import { useFavoriteStore } from '../store/modules/favorite.js'
+import { useHistoryStore } from '../store/modules/history.js'
+import { formatDate } from '../utils/date.js'
+const route = useRoute(), router = useRouter(), news = useNewsStore(), user = useUserStore()
+const favorite = useFavoriteStore(), history = useHistoryStore()
+const newsId = computed(() => Number(route.params.id)), detail = computed(() => news.newsDetail)
+const paragraphs = computed(() => (detail.value.content || '').split(/\n+/).filter((line) => line.trim()))
+const checking = ref(false), favoriteError = ref(''), historyError = ref('')
+let generation = 0
+async function checkFavorite() {
+  if (!user.getLoginStatus || detail.value.id !== newsId.value) return
+  const id = newsId.value, version = generation, session = user.captureSession()
+  checking.value = true
+  const result = await favorite.checkFavoriteStatusApi(id)
+  if (version === generation && user.isCurrentSession(session)) {
+    favoriteError.value = result.success ? '' : (result.message || '收藏状态未知')
+    checking.value = false
   }
 }
-
-// 组件挂载时获取新闻详情并添加到浏览历史
-onMounted(async () => {
-  await newsStore.getNewsDetail(newsId.value)
-  
-  // 添加到浏览历史
-  if (newsStore.newsDetail.id) {
-    // 先调用API记录浏览历史
-    if (userStore.getLoginStatus) {
-      try {
-        const result = await historyStore.addHistoryApi(newsStore.newsDetail.id);
-        console.log('记录浏览历史API结果:', result);
-      } catch (error) {
-        console.error('记录浏览历史API失败:', error);
-      }
-    }
-    
-    // 无论API是否成功，都添加到本地浏览历史
-    // historyStore.addHistory(newsStore.newsDetail);
-  }
-  
-  // 加载收藏数据
-  favoriteStore.loadFavorites()
-  
-  // 检查文章收藏状态
-  if (userStore.getLoginStatus && newsStore.newsDetail.id) {
-    const result = await favoriteStore.checkFavoriteStatusApi(newsStore.newsDetail.id)
-    if (result.success && !result.isLocal) {
-      // 如果API请求成功且不是本地状态，更新本地收藏状态
-      if (result.isFavorite && !favoriteStore.isFavorite(newsStore.newsDetail.id)) {
-        favoriteStore.addFavorite(newsStore.newsDetail)
-      } else if (!result.isFavorite && favoriteStore.isFavorite(newsStore.newsDetail.id)) {
-        favoriteStore.removeFavorite(newsStore.newsDetail.id)
-      }
-    }
-  }
-})
+async function load() {
+  const version = ++generation, id = newsId.value, session = user.captureSession()
+  favoriteError.value = ''; historyError.value = ''; checking.value = false
+  const result = await news.getNewsDetail(id)
+  // 只有当前详情成功且仍为原会话，才显式记录历史。
+  if (!result.success || version !== generation || newsId.value !== id || !user.isCurrentSession(session) || !user.getLoginStatus) return
+  await Promise.all([
+    checkFavorite(),
+    history.addHistoryApi(id).then((record) => {
+      if (version === generation && user.isCurrentSession(session) && !record.success) historyError.value = record.message || '浏览记录保存失败'
+    })
+  ])
+}
+async function toggleFavorite() {
+  if (!user.getLoginStatus) { router.push({ path: '/login', query: { redirect: route.fullPath } }); return }
+  if (detail.value.id !== newsId.value || checking.value || favorite.pending[newsId.value]) return
+  const id = newsId.value, version = generation, session = user.captureSession()
+  checking.value = true
+  try {
+  const state = await favorite.checkFavoriteStatusApi(id)
+  if (version !== generation || !user.isCurrentSession(session)) return
+  if (!state.success) { favoriteError.value = state.message || '收藏状态未知'; return }
+  const result = await favorite.setFavorite(id, !state.isFavorite)
+  if (version !== generation || !user.isCurrentSession(session)) return
+  favoriteError.value = result.success ? '' : result.message
+  showToast(result.success ? (result.data.isFavorite ? '已收藏' : '已取消收藏') : result.message)
+  } finally { if (version === generation && user.isCurrentSession(session)) checking.value = false }
+}
+watch(() => route.params.id, load, { immediate: true })
+watch(() => user.sessionVersion, () => { checking.value = false; favoriteError.value = ''; historyError.value = '' })
+onBeforeUnmount(() => { generation++; news.invalidateDetail() })
 </script>
 
 <style scoped>

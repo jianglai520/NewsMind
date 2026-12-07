@@ -1,22 +1,14 @@
-<template>
-  <div class="app">
-    <router-view v-slot="{ Component }">
-      <template v-if="$route.meta.keepAlive">
-        <keep-alive>
-          <component :is="Component" />
-        </keep-alive>
-      </template>
-      <template v-else>
-        <component :is="Component" />
-      </template>
-    </router-view>
-  </div>
-</template>
-
+<template><div class="app"><router-view /></div></template>
 <script setup>
-// App.vue 作为根组件
+import { watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useUserStore } from './store/user.js'
+const user = useUserStore(), router = useRouter(), route = useRoute()
+// 在私人页面遇到 401 或退出时及时收起页面，不保留上一账号的组件缓存。
+watch([() => user.getLoginStatus, () => route.fullPath], ([loggedIn]) => {
+  if (!loggedIn && route.meta.requiresAuth) router.replace({ path: '/login', query: { redirect: route.fullPath } })
+}, { immediate: true })
 </script>
-
 <style>
 * {
   margin: 0;
@@ -45,7 +37,10 @@ html, body {
 /* 移动端适配 */
 @media screen and (max-width: 750px) {
   html {
-    font-size: calc(100vw / 750 * 16);
+    font-size: 16px;
+  }
+  body {
+    font-size: 14px;
   }
 }
 </style>

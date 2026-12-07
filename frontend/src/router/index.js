@@ -1,3 +1,4 @@
+import { useUserStore } from '../store/user.js'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
@@ -29,7 +30,7 @@ const routes = [
     component: () => import('../views/Home.vue'),
     meta: {
       title: '首页',
-      keepAlive: true
+      keepAlive: false
     }
   },
   {
@@ -47,6 +48,7 @@ const routes = [
     component: () => import('../views/History.vue'),
     meta: {
       title: '浏览历史',
+      requiresAuth: true,
       keepAlive: false
     }
   },
@@ -56,6 +58,7 @@ const routes = [
     component: () => import('../views/Favorite.vue'),
     meta: {
       title: '我的收藏',
+      requiresAuth: true,
       keepAlive: false
     }
   },
@@ -65,7 +68,7 @@ const routes = [
     component: () => import('../views/Category.vue'),
     meta: {
       title: '分类',
-      keepAlive: true
+      keepAlive: false
     }
   },
   {
@@ -74,7 +77,7 @@ const routes = [
     component: () => import('../views/AIChat.vue'),
     meta: {
       title: 'AI问答',
-      keepAlive: true
+      keepAlive: false
     }
   },
   {
@@ -83,7 +86,7 @@ const routes = [
     component: () => import('../views/My.vue'),
     meta: {
       title: '我的',
-      keepAlive: true
+      keepAlive: false
     }
   },
   {
@@ -92,6 +95,7 @@ const routes = [
     component: () => import('../views/Profile.vue'),
     meta: {
       title: '个人信息',
+      requiresAuth: true,
       keepAlive: false
     }
   },
@@ -108,16 +112,13 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes
+  routes,
+  scrollBehavior(to, from, saved) { return saved || { top: 0 } }
 })
 
-// 全局前置守卫
-router.beforeEach((to, from, next) => {
-  // 设置页面标题
-  document.title = to.meta.title || '新闻资讯'
-  
-  // 直接允许访问所有页面
-  next()
+// 私人接口自己验证 Token；守卫仅避免匿名进入私人页面。
+router.beforeEach((to) => {
+  document.title = `${to.meta.title || '新闻资讯'} · NewsMind`
+  if (to.meta.requiresAuth && !useUserStore().getLoginStatus) return { path: '/login', query: { redirect: to.fullPath } }
 })
-
 export default router

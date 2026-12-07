@@ -25,7 +25,7 @@
             name="username"
             label="用户名"
             placeholder="请输入用户名"
-            :rules="[{ required: true, message: '请填写用户名' }]"
+            :rules="[{ validator: validUsername, message: '用户名为3至50位字母、数字或下划线' }]"
           />
           <van-field
             v-model="password"
@@ -33,7 +33,7 @@
             name="password"
             label="密码"
             placeholder="请输入密码"
-            :rules="[{ required: true, message: '请填写密码' }]"
+            :rules="[{ validator: validPassword, message: '密码长度为8至128位' }]"
           />
           <van-field
             v-model="confirmPassword"
@@ -49,7 +49,7 @@
         </van-cell-group>
         
         <div class="submit-btn">
-          <van-button round block type="primary" native-type="submit" size="large">
+          <van-button round block type="primary" native-type="submit" size="large" :loading="busy">
             注册
           </van-button>
         </div>
@@ -62,70 +62,30 @@
   </div>
 </template>
 
+
 <script setup>
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { showToast } from 'vant';
-import { useUserStore } from '../store/user';
-
-const router = useRouter();
-const userStore = useUserStore();
-
-const username = ref('');
-const password = ref('');
-const confirmPassword = ref('');
-
-// 验证两次密码是否一致
-const validatePassword = () => {
-  return password.value === confirmPassword.value;
-};
-
-const onSubmit = async () => {
-  // 显示加载提示
-  showToast({
-    type: 'loading',
-    message: '注册中...',
-    forbidClick: true,
-    duration: 0
-  });
-  
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { useUserStore } from '../store/user.js'
+import { safeRedirect } from '../utils/navigation.js'
+const router = useRouter(), route = useRoute(), user = useUserStore()
+const username = ref(''), password = ref(''), confirmPassword = ref(''), busy = ref(false)
+const validatePassword = () => password.value === confirmPassword.value
+const validUsername = () => /^[A-Za-z0-9_]{3,50}$/.test(username.value.trim())
+const validPassword = () => password.value.length >= 8 && password.value.length <= 128
+async function onSubmit() {
+  if (busy.value) return
+  busy.value = true
   try {
-    // 调用API注册
-    const result = await userStore.register({
-      username: username.value,
-      password: password.value
-    });
-    
-    if (result.success) {
-      showToast({
-        type: 'success',
-        message: result.message
-      });
-      
-      router.push('/');
-    } else {
-      showToast({
-        type: 'fail',
-        message: result.message
-      });
-    }
-  } catch (error) {
-    showToast({
-      type: 'fail',
-      message: '注册失败，请稍后再试'
-    });
-  }
-};
-
-const onClickLeft = () => {
-  router.back();
-};
-
-const goToLogin = () => {
-  router.push('/login');
-};
+    const result = await user.register({ username: username.value.trim(), password: password.value })
+    showToast(result.message)
+    if (result.success) { password.value = ''; confirmPassword.value = ''; await router.replace(safeRedirect(route.query.redirect)) }
+  } finally { busy.value = false }
+}
+const onClickLeft = () => router.back()
+const goToLogin = () => router.replace({ path: '/login', query: { redirect: route.query.redirect } })
 </script>
-
 <style scoped>
 .register-page {
   min-height: 100vh;

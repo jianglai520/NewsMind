@@ -1,231 +1,62 @@
 <template>
   <div class="profile-page">
-    <van-nav-bar
-      title="个人信息"
-      left-arrow
-      @click-left="$router.back()"
-      fixed
-    />
-    
-    <div class="profile-container">
-      <van-cell-group inset class="avatar-group">
-        <van-cell title="头像" center>
-          <template #right-icon>
-            <van-image
-              round
-              width="60"
-              height="60"
-              src="https://fastly.jsdelivr.net/npm/@vant/assets/cat.jpeg"
-            />
-          </template>
-        </van-cell>
+    <van-nav-bar title="个人信息" left-arrow @click-left="router.back()" fixed />
+    <div class="profile-container" v-if="user.getLoginStatus">
+      <van-cell-group inset>
+        <van-cell title="用户名" :value="user.userInfo?.username || '—'" />
+        <van-cell title="账号ID" :value="String(user.userInfo?.id ?? '—')" />
+        <van-cell title="个人简介" :value="user.userInfo?.bio || '暂无简介'" is-link @click="openBio" />
+        <van-cell title="修改密码" is-link @click="openPassword" />
       </van-cell-group>
-      
-      <van-cell-group inset class="info-group">
-        <van-cell title="用户名" :value="userInfo.username || 'admin'" />
-        <van-cell title="账号ID" :value="`ID: heima-${userId || 'N/A'}`" />
-        <van-cell title="个人简介" :value="userBio || '暂无简介'" is-link @click="showBioDialog" />
-      </van-cell-group>
-      
-      <van-cell-group inset class="security-group">
-        <van-cell title="修改密码" is-link @click="showPasswordConfirm" />
-      </van-cell-group>
+      <p v-if="error" role="alert" style="padding: 16px">{{ error }} <van-button size="small" @click="refresh">重新加载资料</van-button></p>
     </div>
+    <van-popup v-model:show="bioVisible" position="bottom" round :close-on-click-overlay="!busy">
+      <van-form @submit="saveBio" style="padding: 24px 16px">
+        <h3>修改个人简介</h3><van-field v-model="bio" type="textarea" label="简介" maxlength="500" show-word-limit />
+        <van-button type="primary" block native-type="submit" :loading="busy">保存</van-button>
+      </van-form>
+    </van-popup>
+    <van-popup v-model:show="passwordVisible" position="bottom" round :close-on-click-overlay="!busy">
+      <van-form @submit="savePassword" style="padding: 24px 16px">
+        <h3>修改密码后需要重新登录</h3>
+        <van-field v-model="oldPassword" type="password" label="原密码" autocomplete="current-password" :rules="[{ required: true, message: '请输入原密码' }]" />
+        <van-field v-model="newPassword" type="password" label="新密码" autocomplete="new-password" :rules="[{ validator: validPassword, message: '新密码需为8至128位，且不同于原密码' }]" />
+        <van-field v-model="confirmPassword" type="password" label="确认密码" autocomplete="new-password" :rules="[{ validator: () => confirmPassword === newPassword, message: '两次密码不一致' }]" />
+        <van-button type="primary" block native-type="submit" :loading="busy">确认修改</van-button>
+      </van-form>
+    </van-popup>
   </div>
 </template>
-
 <script setup>
-import { ref, computed, h, onMounted } from 'vue';
-import { useUserStore } from '../store/user';
-import { showDialog, showToast, showLoadingToast, showSuccessToast, showFailToast } from 'vant';
-import { useRouter } from 'vue-router';
-import axios from 'axios';
-import { apiConfig } from '../config/api';
-
-const router = useRouter();
-const userStore = useUserStore();
-
-// 初始化用户状态
-onMounted(async () => {
-  // 如果用户未登录，跳转到登录页面
-  if (!userStore.getLoginStatus) {
-    router.push('/login');
-    return;
-  }
-  
-  // 获取用户信息
+import { ref, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { useUserStore } from '../store/user.js'
+const user = useUserStore(), router = useRouter(), error = ref(''), busy = ref(false)
+const bioVisible = ref(false), passwordVisible = ref(false), bio = ref('')
+const oldPassword = ref(''), newPassword = ref(''), confirmPassword = ref('')
+async function refresh() { const result = await user.getUserInfoDetail(); error.value = result.success ? '' : result.message }
+function openBio() { bio.value = user.userInfo?.bio || ''; bioVisible.value = true }
+function openPassword() { oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''; passwordVisible.value = true }
+function validPassword() { return newPassword.value.length >= 8 && newPassword.value.length <= 128 && newPassword.value !== oldPassword.value }
+async function saveBio() {
+  if (busy.value) return
+  busy.value = true
+  try { const result = await user.updateUserBio(bio.value); showToast(result.message || '保存成功'); if (result.success) bioVisible.value = false }
+  finally { busy.value = false }
+}
+async function savePassword() {
+  if (busy.value) return
+  busy.value = true
   try {
-    // 显示加载提示
-    const loadingInstance = showLoadingToast({
-      message: '加载中...',
-      forbidClick: true,
-      duration: 0
-    });
-    
-    // console.log('获取用户信息，当前token:', userStore.token);
-    
-    // 使用新的 getUserInfoDetail 方法
-    const result = await userStore.getUserInfoDetail();
-    
-    // 手动关闭加载提示
-    loadingInstance.close();
-    
-    if (result.success) {
-      console.log('获取用户信息成功:', userStore.userInfo);
-      // 显示成功提示
-      // showSuccessToast('获取用户信息成功');
-    } else {
-      console.error('获取用户信息失败:', result.message);
-      showFailToast(result.message || '获取用户信息失败');
-    }
-  } catch (error) {
-    console.error('获取用户信息请求失败:', error);
-    // 确保关闭加载提示
-    showToast.clear();
-    showToast.fail('获取用户信息失败');
-  }
-});
-
-const userInfo = computed(() => userStore.userInfo);
-const userId = computed(() => userStore.token ? userStore.token.substring(0, 5) : '');
-const userBio = computed(() => userStore.userInfo?.bio || '暂无简介');
-
-const showPasswordConfirm = () => {
-  // 使用ref创建响应式变量
-  const oldPassword = ref('');
-  const newPassword = ref('');
-  const confirmPassword = ref('');
-  
-  showDialog({
-    title: '修改密码',
-    showCancelButton: true,
-    className: 'password-dialog',
-    message: h('div', { style: 'text-align: left; padding: 10px 0;' }, [
-      h('div', { style: 'margin-bottom: 15px;' }, [
-        h('div', { style: 'margin-bottom: 5px; text-align: left;' }, '当前密码：'),
-        h('input', {
-          type: 'password',
-          value: oldPassword.value,
-          onInput: (e) => { oldPassword.value = e.target.value },
-          style: 'width: 100%; border: 1px solid #dcdee0; border-radius: 4px; padding: 8px; box-sizing: border-box;'
-        })
-      ]),
-      h('div', { style: 'margin-bottom: 15px;' }, [
-        h('div', { style: 'margin-bottom: 5px; text-align: left;' }, '新密码：'),
-        h('input', {
-          type: 'password',
-          value: newPassword.value,
-          onInput: (e) => { newPassword.value = e.target.value },
-          style: 'width: 100%; border: 1px solid #dcdee0; border-radius: 4px; padding: 8px; box-sizing: border-box;'
-        })
-      ]),
-      h('div', { style: 'margin-bottom: 15px;' }, [
-        h('div', { style: 'margin-bottom: 5px; text-align: left;' }, '确认密码：'),
-        h('input', {
-          type: 'password',
-          value: confirmPassword.value,
-          onInput: (e) => { confirmPassword.value = e.target.value },
-          style: 'width: 100%; border: 1px solid #dcdee0; border-radius: 4px; padding: 8px; box-sizing: border-box;'
-        })
-      ])
-    ]),
-  }).then(async () => {
-    // 点击确认按钮
-    if (!oldPassword.value) {
-      showToast('请输入当前密码');
-      return;
-    }
-    
-    if (!newPassword.value) {
-      showToast('请输入新密码');
-      return;
-    }
-    
-    if (newPassword.value !== confirmPassword.value) {
-      showToast('两次密码输入不一致');
-      return;
-    }
-    
-    try {
-      // 显示加载提示
-      const loadingInstance = showLoadingToast({
-        message: '修改中...',
-        forbidClick: true,
-        duration: 0
-      });
-      
-      // 调用API更新密码
-      const result = await userStore.updatePassword(oldPassword.value, newPassword.value);
-      
-      // 关闭加载提示
-      loadingInstance.close();
-      
-      if (result && result.success) {
-        showSuccessToast('密码修改成功');
-      } else {
-        showFailToast((result && result.message) || '密码修改失败');
-      }
-    } catch (error) {
-      console.error('修改密码失败:', error);
-      showToast.clear();
-      showToast.fail('密码修改失败');
-    }
-  }).catch(() => {
-    // 点击取消按钮
-  });
-};
-
-const showBioDialog = () => {
-  // 使用ref创建响应式变量
-  const newBioValue = ref(userBio.value);
-  
-  showDialog({
-    title: '修改个人简介',
-    showCancelButton: true,
-    confirmButtonText: '确认',
-    className: 'bio-dialog',
-    message: h('div', { style: 'text-align: left; padding: 10px 0;' }, [
-      h('div', { style: 'margin-bottom: 15px;' }, [
-        h('div', { style: 'margin-bottom: 5px; text-align: left;' }, '个人简介：'),
-        h('textarea', {
-          value: newBioValue.value,
-          onInput: (e) => { newBioValue.value = e.target.value },
-          style: 'width: 100%; border: 1px solid #dcdee0; border-radius: 4px; padding: 8px; box-sizing: border-box; min-height: 100px; resize: vertical;'
-        })
-      ])
-    ])
-  }).then(async () => {
-    // 点击确认按钮
-    try {
-      // 显示加载提示
-      const loadingInstance = showLoadingToast({
-        message: '保存中...',
-        forbidClick: true,
-        duration: 0
-      });
-      
-      console.log('更新个人简介:', newBioValue.value);
-      
-      // 调用API更新个人简介
-      const result = await userStore.updateUserBio(newBioValue.value);
-      
-      // 关闭加载提示
-      loadingInstance.close();
-      
-      if (result && result.success) {
-        showSuccessToast('个人简介修改成功');
-      } else {
-        showFailToast((result && result.message) || '个人简介修改失败');
-      }
-    } catch (error) {
-      console.error('更新个人简介失败:', error);
-      showToast.clear();
-      showToast.fail('个人简介修改失败');
-    }
-  }).catch(() => {
-    // 点击取消按钮
-  });
-};
+    const result = await user.updatePassword(oldPassword.value, newPassword.value)
+    showToast(result.message || '修改失败')
+    if (result.success) { passwordVisible.value = false; oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''; await router.replace('/login') }
+  } finally { busy.value = false }
+}
+watch(() => user.token, (token) => { if (!token) { bioVisible.value = false; passwordVisible.value = false } })
+watch(passwordVisible, (visible) => { if (!visible) { oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = '' } })
+onMounted(refresh)
 </script>
 
 <style scoped>

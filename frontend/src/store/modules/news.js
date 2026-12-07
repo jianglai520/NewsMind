@@ -1,248 +1,75 @@
+/** 新闻失败后手动重试，使用请求代次隔离分类与详情。 */
 import { defineStore } from 'pinia'
-import axios from 'axios'
-import { apiConfig } from '../../config/api'
-
+import { request, readPage, errorMessage } from '../../services/api.js'
 export const useNewsStore = defineStore('news', {
   state: () => ({
-    newsList: [],
-    newsDetail: {},
-    categories: [],
-    currentCategory: 1,
-    loading: false,
-    refreshing: false,
-    finished: false,
-    categoriesLoading: false
+    categories: [], currentCategory: null, categoriesLoading: false, categoriesError: '', categoriesRequest: 0,
+    newsList: [], page: 0, total: 0, hasMore: false, loading: false, refreshing: false, finished: false, listError: '',
+    newsDetail: {}, detailLoading: false, detailError: '', detailStatus: null, listRequest: 0, detailRequest: 0
   }),
-  
   actions: {
-    // 获取新闻分类
     async getCategories() {
-      if (this.categoriesLoading) return;
-      
-      this.categoriesLoading = true;
-      
+      const version = ++this.categoriesRequest
+      this.categoriesLoading = true; this.categoriesError = ''
       try {
-        // 调用API获取分类列表
-        const response = await axios.get(`${apiConfig.baseURL}/api/news/categories`);
-        
-        if (response.data && response.data.code === 200) {
-          // 设置分类数据
-          this.categories = [...response.data.data, { id: 10, name: '更多' }];
-          
-          // 如果没有设置当前分类，则设置为第一个分类
-          if (!this.currentCategory && this.categories.length > 0) {
-            this.currentCategory = this.categories[0].id;
-          }
-        }
+        const body = await request({ url: '/api/news/categories', method: 'get' })
+        if (version !== this.categoriesRequest) return false
+        if (!Array.isArray(body.data)) throw new Error('分类响应错误')
+        this.categories = body.data
+        if (!this.categories.some((item) => item.id === this.currentCategory)) this.selectCategory(this.categories[0]?.id ?? null)
+        return true
       } catch (error) {
-        console.error('获取新闻分类失败:', error);
-        // 设置默认分类，以防API请求失败
-        this.categories = [
-          { id: 1, name: '头条' },
-          { id: 2, name: '社会' },
-          { id: 3, name: '国内' },
-          { id: 4, name: '国际' },
-          { id: 5, name: '娱乐' },
-          { id: 6, name: '体育' },
-          { id: 7, name: '科技' },
-          { id: 8, name: '财经' }
-        ];
-      } finally {
-        this.categoriesLoading = false;
-      }
+        if (version !== this.categoriesRequest) return false
+        this.categories = []; this.selectCategory(null)
+        this.categoriesError = errorMessage(error, '分类加载失败，请重试')
+        return false
+      } finally { if (version === this.categoriesRequest) this.categoriesLoading = false }
     },
-    
-    // 切换新闻分类
-    changeCategory(categoryId) {
-      this.currentCategory = categoryId
-      this.newsList = []
-      this.finished = false
-      this.getNewsList()
+    selectCategory(id) {
+      this.listRequest++; this.currentCategory = id; this.newsList = []; this.page = 0
+      this.total = 0; this.hasMore = false; this.finished = false; this.loading = false; this.refreshing = false; this.listError = ''
     },
-    
-    // 获取新闻列表
-    async getNewsList(isRefresh = false) {
-      if (isRefresh) {
-        this.refreshing = true
-        this.newsList = []
-        this.finished = false
-      }
-      
-      this.loading = true
-      
+    async changeCategory(id) {
+      if (id !== this.currentCategory) this.selectCategory(id)
+      return this.getNewsList(true)
+    },
+    async getNewsList(refresh = false) {
+      if (!this.currentCategory || (this.loading && !refresh)) return { success: false, busy: true }
+      if (!refresh && this.page > 0 && !this.hasMore) return { success: true }
+      const version = ++this.listRequest, categoryId = this.currentCategory, page = refresh ? 1 : this.page + 1
+      this.loading = true; this.refreshing = refresh; this.listError = ''
+      if (refresh) { this.newsList = []; this.page = 0; this.total = 0; this.hasMore = false }
       try {
-        // 使用API请求获取新闻列表
-        const params = {
-          categoryId: this.currentCategory,
-          page: isRefresh ? 1 : Math.ceil(this.newsList.length / 10) + 1,
-          pageSize: 10
-        }
-        
-        // 在开发环境中，直接使用模拟数据
-        // console.log('使用模拟新闻列表数据');
-        
-        // 生成模拟数据
-        // const mockData = Array.from({ length: 10 }, (_, index) => ({
-        //   id: isRefresh ? index + 1 : this.newsList.length + index + 1,
-        //   title: `${this.getCategoryName(this.currentCategory)}新闻${isRefresh ? index + 1 : this.newsList.length + index + 1}`,
-        //   description: `这是一条关于${this.getCategoryName(this.currentCategory)}的新闻简介，包含了新闻的主要内容和亮点。`,
-        //   image: `https://picsum.photos/id/${Math.floor(Math.random() * 100)}/200/200`,
-        //   author: '新闻资讯',
-        //   publishTime: new Date().toLocaleString(),
-        //   categoryId: this.currentCategory,
-        //   views: Math.floor(Math.random() * 10000)
-        // }))
-        
-        // this.newsList = isRefresh ? mockData : [...this.newsList, ...mockData]
-        
-        // 模拟数据加载完成的逻辑
-        // if (this.newsList.length >= 30) {
-        //   this.finished = true
-        // }
-        
- 
-        // 实际项目中连接后端API的代码，暂时注释掉
-        const response = await axios.get(`${apiConfig.baseURL}/api/news/list`, { params });
-        
-        if (response.data && response.data.code === 200) {
-          const newsData = response.data.data.list;
-          
-          // 更新新闻列表
-          this.newsList = isRefresh ? newsData : [...this.newsList, ...newsData];
-          
-          // 判断是否加载完成
-          if (newsData.length < params.pageSize) {
-            this.finished = true;
-          }
-        }
-
+        const body = await request({ url: '/api/news/list', method: 'get', params: { categoryId, page, pageSize: 10 } })
+        if (version !== this.listRequest) return { success: false, stale: true }
+        const data = readPage(body.data)
+        this.newsList = refresh ? data.list : [...this.newsList, ...data.list.filter((item) => !this.newsList.some((old) => old.id === item.id))]
+        this.page = page; this.total = data.total; this.hasMore = data.hasMore; this.finished = !data.hasMore
+        return { success: true }
       } catch (error) {
-        console.error('获取新闻列表失败:', error)
-      } finally {
-        this.loading = false
-        this.refreshing = false
-      }
+        if (version === this.listRequest) this.listError = errorMessage(error, '新闻列表加载失败，请重试')
+        return { success: false }
+      } finally { if (version === this.listRequest) { this.loading = false; this.refreshing = false } }
     },
-    
-    // 获取新闻详情
+    invalidateDetail() {
+      this.detailRequest++; this.newsDetail = {}; this.detailLoading = false; this.detailError = ''; this.detailStatus = null
+    },
     async getNewsDetail(id) {
+      this.invalidateDetail()
+      const version = this.detailRequest
+      if (!Number.isInteger(id) || id < 1 || id > 2147483647) { this.detailError = '新闻编号不符合要求'; this.detailStatus = 422; return { success: false } }
+      this.detailLoading = true
       try {
-        // 在开发环境中，使用模拟数据
-        console.log('使用模拟新闻详情数据');
-        
-
-        // 实际项目中连接后端API的代码，取消注释即可使用
-        const response = await axios.get(`${apiConfig.baseURL}/api/news/detail?id=${id}`);
-        
-        if (response.data && response.data.code === 200) {
-          // 设置新闻详情数据
-          this.newsDetail = response.data.data;
-          return;
-        } else {
-          console.error('获取新闻详情失败: 接口返回错误');
-          // 接口失败时使用模拟数据作为备选
-        }
-
+        const body = await request({ url: '/api/news/detail', method: 'get', params: { id } })
+        if (version !== this.detailRequest) return { success: false, stale: true }
+        if (body.data?.id !== id || typeof body.data?.content !== 'string') throw new Error('详情响应错误')
+        this.newsDetail = body.data
+        return { success: true, data: body.data }
       } catch (error) {
-        console.error('获取新闻详情失败:', error);
-        // 接口失败时使用模拟数据作为备选
-      } 
-        // 查找已有列表中的新闻
-//         const existingNews = this.newsList.find(item => item.id === Number(id))
-        
-//         if (existingNews) {
-//           this.newsDetail = {
-//             ...existingNews,
-//             content: `这是${existingNews.title}的详细内容。这是一篇关于${this.getCategoryName(existingNews.categoryId)}的新闻报道，内容丰富详实。
-            
-// 新闻事件发生在最近，引起了广泛关注。多方消息人士透露，该事件的影响将持续一段时间。
-
-// 专家表示，此类事件的出现有其必然性，也反映了当前社会的某些问题。我们应当理性看待，并从中吸取经验教训。
-
-// 接下来，相关部门将会采取措施，确保类似事件不再发生。公众也应当提高警惕，增强自我保护意识。
-
-// 这是新闻详情的第二段落，提供了更多背景信息和细节描述。
-
-// 这是新闻详情的第三段落，包含了各方观点和评论。
-
-// 这是新闻详情的最后一段，总结了事件的影响和未来展望。`,
-//             relatedNews: Array.from({ length: 3 }, (_, i) => ({
-//               id: 1000 + i,
-//               title: `相关${this.getCategoryName(existingNews.categoryId)}新闻${i + 1}`,
-//               image: `https://picsum.photos/id/${Math.floor(Math.random() * 100)}/200/200`
-//             }))
-//           }
-//         } else {
-//           // 如果列表中没有，则生成一个新的详情
-//           const categoryId = this.currentCategory
-//           this.newsDetail = {
-//             id: Number(id),
-//             title: `${this.getCategoryName(categoryId)}新闻${id}`,
-//             description: `这是一条关于${this.getCategoryName(categoryId)}的新闻简介，包含了新闻的主要内容和亮点。`,
-//             image: `https://picsum.photos/id/${Math.floor(Math.random() * 100)}/200/200`,
-//             author: '新闻资讯',
-//             publishTime: new Date().toLocaleString(),
-//             categoryId: categoryId,
-//             views: Math.floor(Math.random() * 10000),
-//             content: `这是${this.getCategoryName(categoryId)}新闻${id}的详细内容。这是一篇关于${this.getCategoryName(categoryId)}的新闻报道，内容丰富详实。
-            
-// 新闻事件发生在最近，引起了广泛关注。多方消息人士透露，该事件的影响将持续一段时间。
-
-// 专家表示，此类事件的出现有其必然性，也反映了当前社会的某些问题。我们应当理性看待，并从中吸取经验教训。
-
-// 接下来，相关部门将会采取措施，确保类似事件不再发生。公众也应当提高警惕，增强自我保护意识。
-
-// 这是新闻详情的第二段落，提供了更多背景信息和细节描述。
-
-// 这是新闻详情的第三段落，包含了各方观点和评论。
-
-// 这是新闻详情的最后一段，总结了事件的影响和未来展望。`,
-//             relatedNews: Array.from({ length: 3 }, (_, i) => ({
-//               id: 1000 + i,
-//               title: `相关${this.getCategoryName(categoryId)}新闻${i + 1}`,
-//               image: `https://picsum.photos/id/${Math.floor(Math.random() * 100)}/200/200`
-//             }))
-//           }
-//         }
-//             content: `这是${this.getCategoryName(categoryId)}新闻${id}的详细内容。这是一篇关于${this.getCategoryName(categoryId)}的新闻报道，内容丰富详实。
-            
-// 新闻事件发生在最近，引起了广泛关注。多方消息人士透露，该事件的影响将持续一段时间。
-
-// 专家表示，此类事件的出现有其必然性，也反映了当前社会的某些问题。我们应当理性看待，并从中吸取经验教训。
-
-// 接下来，相关部门将会采取措施，确保类似事件不再发生。公众也应当提高警惕，增强自我保护意识。
-
-// 这是新闻详情的第二段落，提供了更多背景信息和细节描述。
-
-// 这是新闻详情的第三段落，包含了各方观点和评论。
-
-// 这是新闻详情的最后一段，总结了事件的影响和未来展望。`,
-//             relatedNews: Array.from({ length: 3 }, (_, i) => ({
-//               id: 1000 + i,
-//               title: `相关${this.getCategoryName(categoryId)}新闻${i + 1}`,
-//               image: `https://picsum.photos/id/${Math.floor(Math.random() * 100)}/200/200`
-//             }))
-//           }
-//         }
-//       } catch (error) {
-//         console.error('获取新闻详情失败:', error)
-//       }
-//     },
-},
-    // 切换新闻分类
-    changeCategory(categoryId) {
-      if (this.currentCategory !== categoryId) {
-        this.currentCategory = categoryId
-        this.newsList = []
-        this.finished = false
-        this.getNewsList(true)
-      }
+        if (version === this.detailRequest) { this.detailError = errorMessage(error, '详情加载失败，请重试'); this.detailStatus = error.response?.status ?? null }
+        return { success: false }
+      } finally { if (version === this.detailRequest) this.detailLoading = false }
     },
-    
-    // 获取分类名称
-    getCategoryName(categoryId) {
-      const category = this.categories.find(item => item.id === categoryId)
-      return category ? category.name : '未知'
-    }
+    getCategoryName(id) { return this.categories.find((item) => item.id === id)?.name || '未知分类' }
   }
 })

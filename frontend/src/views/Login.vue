@@ -38,74 +38,38 @@
         </van-cell-group>
         
         <div class="submit-btn">
-          <van-button round block type="primary" native-type="submit" size="large">
+          <van-button round block type="primary" native-type="submit" size="large" :loading="busy">
             登录
           </van-button>
         </div>
         
-        <div class="login-tips">
-          <p>测试账号：admin</p>
-          <p>测试密码：123456</p>
-        </div>
+<p style="text-align: center">请使用你注册的 NewsMind 账号</p>
+        <p style="text-align: center; margin-top: 16px"><router-link :to="{ path: '/register', query: { redirect: route.query.redirect } }">还没有账号？去注册</router-link></p>
       </van-form>
     </div>
   </div>
 </template>
 
+
 <script setup>
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { showToast } from 'vant';
-import { useUserStore } from '../store/user';
-
-const router = useRouter();
-const userStore = useUserStore();
-
-const username = ref('');
-const password = ref('');
-
-const onSubmit = async (values) => {
-  // 显示加载提示
-  showToast({
-    type: 'loading',
-    message: '登录中...',
-    forbidClick: true,
-    duration: 0
-  });
-  
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { useUserStore } from '../store/user.js'
+import { safeRedirect } from '../utils/navigation.js'
+const router = useRouter(), route = useRoute(), user = useUserStore()
+const username = ref(''), password = ref(''), busy = ref(false)
+async function onSubmit() {
+  if (busy.value) return
+  busy.value = true
   try {
-    // 调用API登录
-    const result = await userStore.login({
-      username: username.value,
-      password: password.value
-    });
-    
-    if (result.success) {
-      showToast({
-        type: 'success',
-        message: result.message
-      });
-      
-      router.push('/');
-    } else {
-      showToast({
-        type: 'fail',
-        message: result.message
-      });
-    }
-  } catch (error) {
-    showToast({
-      type: 'fail',
-      message: '登录失败，请稍后再试'
-    });
-  }
-};
-
-const onClickLeft = () => {
-  router.back();
-};
+    const result = await user.login({ username: username.value.trim(), password: password.value })
+    showToast(result.message)
+    if (result.success) { password.value = ''; await router.replace(safeRedirect(route.query.redirect)) }
+  } finally { busy.value = false }
+}
+const onClickLeft = () => router.back()
 </script>
-
 <style scoped>
 .login-page {
   min-height: 100vh;
